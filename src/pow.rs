@@ -83,7 +83,7 @@ impl QueuedWork {
         string: String,
         difficulty_factor: u32,
     ) -> (Self, Receiver<bool>) {
-        let (tx, rx) = crossbeam_channel::bounded(2);
+        let (tx, rx) = crossbeam_channel::bounded(1);
         (
             Self {
                 tx,
@@ -96,22 +96,12 @@ impl QueuedWork {
         )
     }
     fn validate(&self) {
-        if !self
+        let has_sufficient_difficulty = self
             .pow
-            .is_sufficient_difficulty(&self.work, self.difficulty_factor)
-        {
-            if let Err(e) = self.tx.send(false) {
-                debug!("[ERROR] unable to send work result: {e}");
-            }
-        }
+            .is_sufficient_difficulty(&self.work, self.difficulty_factor);
+        let is_valid_proof = self.pow.is_valid_proof(&self.work, &self.string);
 
-        if !self.pow.is_valid_proof(&self.work, &self.string) {
-            if let Err(e) = self.tx.send(false) {
-                debug!("[ERROR] unable to send work result: {e}");
-            }
-        }
-
-        if let Err(e) = self.tx.send(true) {
+        if let Err(e) = self.tx.send(has_sufficient_difficulty && is_valid_proof) {
             debug!("[ERROR] unable to send work result: {e}");
         }
     }
@@ -120,5 +110,37 @@ impl QueuedWork {
 impl Runnable for QueuedWork {
     fn run(&self) {
         self.validate()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_work_emits_one_result() {
+        let config = Arc::new(
+            ConfigBuilder::default()
+                .salt("test-salt".into())
+                .build()
+                .unwrap(),
+        );
+        let work: PoW<String> = Work {
+            string: "challenge".into(),
+            result: "invalid".into(),
+            nonce: 0,
+            key: "example.com".into(),
+        }
+        .into();
+        let (queued_work, rx) = QueuedWork::new(config, work, "challenge".into(), 10);
+
+        queued_work.run();
+        assert!(!rx.recv().unwrap());
+
+        drop(queued_work);
+        assert!(matches!(
+            rx.try_recv(),
+            Err(crossbeam_channel::TryRecvError::Disconnected)
+        ));
     }
 }

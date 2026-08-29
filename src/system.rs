@@ -127,8 +127,6 @@ where
 
     /// utility function to verify [Work]
     pub async fn verify_pow(&self, work: Work, ip: String) -> CaptchaResult<(String, u32)> {
-        use crossbeam_channel::TryRecvError;
-
         let string = work.string.clone();
         let msg = VerifyCaptchaResult {
             token: string.clone(),
@@ -159,19 +157,18 @@ where
             cached_config.difficulty_factor,
         );
         self.runners.add(ip, Box::new(queued_work)).await?;
-        loop {
-            match rx.try_recv() {
-                Err(TryRecvError::Empty) => continue,
-                Err(TryRecvError::Disconnected) => {
-                    return Err(CaptchaError::InsuffiencientDifficulty);
-                }
-                Ok(t) => {
-                    if !t {
-                        return Err(CaptchaError::InsuffiencientDifficulty);
-                    }
-                    break;
-                }
-            };
+        let valid = tokio::task::spawn_blocking(move || rx.recv())
+            .await
+            .map_err(|e| {
+                log::error!("PoW validation worker join error: {e}");
+                CaptchaError::InsuffiencientDifficulty
+            })?
+            .map_err(|e| {
+                log::error!("PoW validation worker disconnected: {e}");
+                CaptchaError::InsuffiencientDifficulty
+            })?;
+        if !valid {
+            return Err(CaptchaError::InsuffiencientDifficulty);
         }
 
         //        if !self

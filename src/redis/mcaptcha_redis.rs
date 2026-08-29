@@ -127,7 +127,7 @@ impl MCaptchaRedisConnection {
         let captcha: CreateMCaptcha = msg.mcaptcha.into();
         let payload = serde_json::to_string(&captcha).unwrap();
         self.0
-            .exec(redis::cmd(ADD_CAPTCHA).arg(&[name, payload]))
+            .exec::<()>(redis::cmd(ADD_CAPTCHA).arg(&[name, payload]))
             .await?;
         Ok(())
     }
@@ -154,14 +154,14 @@ impl MCaptchaRedisConnection {
 
     /// Delete an mCaptcha object from Redis
     pub async fn delete_captcha(&self, captcha: &str) -> CaptchaResult<()> {
-        self.0.exec(redis::cmd(DEL).arg(&[captcha])).await?;
+        self.0.exec::<()>(redis::cmd(DEL).arg(&[captcha])).await?;
         Ok(())
     }
 
     /// Rename mCaptcha object in Redis
     pub async fn rename_captcha(&self, name: &str, rename_to: &str) -> CaptchaResult<()> {
         self.0
-            .exec(redis::cmd(RENAME_CAPTCHA).arg(&[name, rename_to]))
+            .exec::<()>(redis::cmd(RENAME_CAPTCHA).arg(&[name, rename_to]))
             .await?;
         Ok(())
     }
@@ -174,7 +174,7 @@ impl MCaptchaRedisConnection {
     ) -> CaptchaResult<()> {
         let payload = serde_json::to_string(challlenge).unwrap();
         self.0
-            .exec(redis::cmd(ADD_CHALLENGE).arg(&[captcha, &payload]))
+            .exec::<()>(redis::cmd(ADD_CHALLENGE).arg(&[captcha, &payload]))
             .await?;
         Ok(())
     }
@@ -194,7 +194,7 @@ impl MCaptchaRedisConnection {
     /// Delete PoW Challenge object from Redis
     pub async fn delete_challenge(&self, msg: &VerifyCaptchaResult) -> CaptchaResult<()> {
         self.0
-            .exec(redis::cmd(DELETE_CHALLENGE).arg(&[&msg.key, &msg.token]))
+            .exec::<()>(redis::cmd(DELETE_CHALLENGE).arg(&[&msg.key, &msg.token]))
             .await?;
         Ok(())
     }
@@ -238,7 +238,7 @@ impl MCaptchaRedisConnection {
         //use redis::RedisResult;
         // mcaptcha:token:captcha::token
         let key = format!("mcaptcha:token:{}:{}", &msg.key, &msg.token);
-        self.0.exec(redis::cmd("DEL").arg(&[&key])).await?;
+        self.0.exec::<()>(redis::cmd("DEL").arg(&[&key])).await?;
         Ok(())
     }
 }
